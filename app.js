@@ -7,6 +7,7 @@ import {
   collection,
   doc,
   addDoc,
+  setDoc,
   updateDoc,
   deleteDoc,
   onSnapshot,
@@ -448,8 +449,12 @@ function bouwGeschiedenisRecord(item) {
 async function verwijderItem(item) {
   try {
     // Alleen loggen als het item was afgevinkt (= daadwerkelijk gekocht).
+    // Het geschiedenis-document krijgt bewust dezelfde ID als het item:
+    // wissen twee gezinsleden tegelijk, of wordt dit herhaald, dan
+    // overschrijft de tweede schrijfactie dezelfde aankoop in plaats van
+    // een duplicaat in de statistieken te zetten.
     if (item.afgevinkt) {
-      await addDoc(geschiedenisRef, bouwGeschiedenisRecord(item));
+      await setDoc(doc(geschiedenisRef, item.id), bouwGeschiedenisRecord(item));
     }
     await deleteDoc(doc(itemsRef, item.id));
   } catch (err) {
@@ -494,7 +499,9 @@ clearCheckedButton.addEventListener("click", async () => {
 
   const batch = writeBatch(db);
   for (const item of teVerwijderen) {
-    batch.set(doc(geschiedenisRef), bouwGeschiedenisRecord(item));
+    // Vaste document-ID (= item-ID) voorkomt duplicaten als twee
+    // gezinsleden tegelijk wissen; zie verwijderItem.
+    batch.set(doc(geschiedenisRef, item.id), bouwGeschiedenisRecord(item));
     batch.delete(doc(itemsRef, item.id));
   }
   try {
