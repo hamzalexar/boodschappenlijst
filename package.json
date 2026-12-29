@@ -1,0 +1,8 @@
+{
+  "name": "boodschappenlijst",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/prijzen.test.js tests/product-categorieen.test.js"
+  }
+}
