@@ -42,6 +42,8 @@ const itemTemplate = document.getElementById("item-template");
 const statsLink = document.getElementById("stats-link");
 const winkelsLink = document.getElementById("winkels-link");
 const winkelDatalist = document.getElementById("winkel-suggesties");
+const productDatalist = document.getElementById("product-suggesties");
+const vasteButton = document.getElementById("vaste-button");
 const prijsMelding = document.getElementById("prijs-melding");
 const prijsMeldingTekst = document.getElementById("prijs-melding-tekst");
 const prijsMeldingSluiten = document.getElementById("prijs-melding-sluiten");
@@ -150,7 +152,7 @@ const geschiedenisRef = collection(db, "lijsten", lijstCode, "geschiedenis");
 Promise.allSettled([
   getDoc(instellingenRef(db, lijstCode)),
   getDocs(winkelsRef(db, lijstCode)),
-  getDocs(query(geschiedenisRef, orderBy("gekocht", "desc"), limit(200))),
+  getDocs(query(geschiedenisRef, orderBy("gekocht", "desc"), limit(1000))),
 ]).then(([instellingenRes, eigenWinkelsRes, geschiedenisRes]) => {
   const verborgenBuiltIn =
     instellingenRes.status === "fulfilled" && instellingenRes.value.exists()
@@ -164,16 +166,97 @@ Promise.allSettled([
   const winkelSuggesties = new Set(combineerWinkels(verborgenBuiltIn, eigenWinkels));
 
   if (geschiedenisRes.status === "fulfilled") {
-    geschiedenisRes.value.forEach((d) => {
-      const winkel = d.data().winkel;
-      if (winkel) winkelSuggesties.add(winkel);
-    });
+    const aankopen = geschiedenisRes.value.docs.map((d) => d.data());
+    for (const aankoop of aankopen) {
+      if (aankoop.winkel) winkelSuggesties.add(aankoop.winkel);
+    }
+    vulProductSuggesties(aankopen);
   }
 
   for (const winkel of winkelSuggesties) {
     const option = document.createElement("option");
     option.value = winkel;
     winkelDatalist.appendChild(option);
+  }
+});
+
+// --- Product-suggesties en vaste boodschappen ---
+// Aggregeert de koopgeschiedenis per product: hoe vaak gekocht, laatste
+// categorie en laatst betaalde prijs/winkel. Voedt de suggesties bij het
+// typen en de knop "Vaste boodschappen" (producten die minstens 3 keer
+// gekocht zijn en nog niet op de lijst staan).
+let productGeschiedenis = new Map();
+
+function vulProductSuggesties(aankopen) {
+  productGeschiedenis = new Map();
+  for (const aankoop of aankopen) {
+    if (!aankoop.naam) continue;
+    const sleutel = aankoop.naam.trim().toLowerCase();
+    let product = productGeschiedenis.get(sleutel);
+    if (!product) {
+      product = { naam: aankoop.naam, categorie: aankoop.categorie || "Overig", aantalKeer: 0, laatstePrijs: null, laatsteWinkel: null, laatsteGekocht: 0 };
+      productGeschiedenis.set(sleutel, product);
+    }
+    product.aantalKeer += 1;
+    if (aankoop.gekocht >= product.laatsteGekocht) {
+      product.laatsteGekocht = aankoop.gekocht;
+      product.naam = aankoop.naam;
+      product.categorie = aankoop.categorie || product.categorie;
+      if (typeof aankoop.prijs === "number") {
+        product.laatstePrijs = aankoop.prijs;
+        product.laatsteWinkel = aankoop.winkel || null;
+      }
+    }
+  }
+
+  const gesorteerd = Array.from(productGeschiedenis.values()).sort((a, b) => b.aantalKeer - a.aantalKeer);
+  for (const product of gesorteerd) {
+    const option = document.createElement("option");
+    option.value = product.naam;
+    const prijsTekst = product.laatstePrijs !== null
+      ? ` · laatst ${product.laatsteWinkel ? product.laatsteWinkel + " " : ""}${PRIJS_FORMAT.format(product.laatstePrijs)}`
+      : "";
+    option.label = `${product.aantalKeer}× gekocht${prijsTekst}`;
+    productDatalist.appendChild(option);
+  }
+}
+
+// Kiest de gebruiker een bekend product uit de suggesties, neem dan de
+// categorie uit de geschiedenis over (tenzij handmatig gewijzigd).
+naamInput.addEventListener("change", () => {
+  if (categorieWerdHandmatigGewijzigd) return;
+  const product = productGeschiedenis.get(naamInput.value.trim().toLowerCase());
+  if (product) categorieSelect.value = product.categorie;
+});
+
+vasteButton.addEventListener("click", async () => {
+  const opLijst = new Set(huidigeItems.map((i) => i.naam.trim().toLowerCase()));
+  const vaste = Array.from(productGeschiedenis.values())
+    .filter((p) => p.aantalKeer >= 3 && !opLijst.has(p.naam.trim().toLowerCase()))
+    .sort((a, b) => b.aantalKeer - a.aantalKeer);
+  if (vaste.length === 0) {
+    toonPrijsMelding("⭐ Geen vaste boodschappen om toe te voegen — alles staat al op de lijst, of er is nog te weinig geschiedenis.");
+    return;
+  }
+  vasteButton.disabled = true;
+  try {
+    const batch = writeBatch(db);
+    for (const product of vaste) {
+      batch.set(doc(itemsRef), {
+        naam: product.naam,
+        hoeveelheid: null,
+        categorie: product.categorie,
+        afgevinkt: false,
+        aantal: 1,
+        aangemaakt: Date.now(),
+      });
+    }
+    await batch.commit();
+    toonPrijsMelding(`⭐ ${vaste.length} vaste boodschappen toegevoegd aan de lijst.`);
+  } catch (err) {
+    console.error("Kon vaste boodschappen niet toevoegen:", err);
+  } finally {
+    vasteButton.disabled = false;
   }
 });
 

@@ -3,15 +3,12 @@ import {
   getFirestore,
   collection,
   doc,
-  query,
-  orderBy,
-  limit,
-  onSnapshot,
   writeBatch,
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 import { bepaalLijstCode } from "./lijst-code.js";
 import { CATEGORIE_VOLGORDE } from "./categorieen.js";
+import { laadVolledigeGeschiedenis } from "./geschiedenis.js";
 
 const statusIndicator = document.getElementById("status-indicator");
 const statusLabel = statusIndicator.querySelector(".status__label");
@@ -32,18 +29,16 @@ const geschiedenisRef = collection(db, "lijsten", lijstCode, "geschiedenis");
 
 let laatsteAankopen = [];
 
-const geschiedenisQuery = query(geschiedenisRef, orderBy("gekocht", "desc"), limit(1000));
-onSnapshot(
-  geschiedenisQuery,
-  (snapshot) => {
-    laatsteAankopen = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+async function laadEnRender() {
+  try {
+    laatsteAankopen = await laadVolledigeGeschiedenis(geschiedenisRef);
     render(laatsteAankopen);
-  },
-  (error) => {
+  } catch (error) {
     console.error("Fout bij ontvangen van de producten:", error);
     statusLabel.textContent = "Verbindingsfout";
   }
-);
+}
+laadEnRender();
 
 // Groepeert op productnaam (ongeacht hoofdletters/spaties) en onthoudt de
 // meest recente categorie en weergavenaam.
@@ -124,6 +119,7 @@ async function corrigeerCategorie(productSleutel, nieuweCategorie, select) {
       batch.update(doc(geschiedenisRef, aankoop.id), { categorie: nieuweCategorie });
     }
     await batch.commit();
+    await laadEnRender();
   } catch (err) {
     console.error("Kon categorie niet corrigeren:", err);
   } finally {

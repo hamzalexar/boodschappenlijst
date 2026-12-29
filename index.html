@@ -33,6 +33,9 @@
         <a id="stats-link" href="statistieken.html" class="btn btn--secondary">
           <span aria-hidden="true">📊</span> Statistieken
         </a>
+        <button id="vaste-button" type="button" class="btn btn--secondary">
+          <span aria-hidden="true">⭐</span> Vaste boodschappen
+        </button>
         <button id="clear-checked-button" type="button" class="btn btn--ghost">
           Wis afgevinkte items
         </button>
@@ -49,6 +52,7 @@
               name="naam"
               type="text"
               placeholder="Bijv. Melk"
+              list="product-suggesties"
               required
               maxlength="80"
             />
@@ -70,9 +74,9 @@
             <select id="item-categorie" name="categorie" required>
               <option value="" disabled selected>Kies een categorie…</option>
               <option value="Groenten & fruit">Groenten &amp; fruit</option>
-              <option value="Zuivel">Zuivel</option>
-              <option value="Vlees & vis">Vlees &amp; vis</option>
               <option value="Brood">Brood</option>
+              <option value="Vlees & vis">Vlees &amp; vis</option>
+              <option value="Zuivel">Zuivel</option>
               <option value="Droge voeding">Droge voeding</option>
               <option value="Dranken">Dranken</option>
               <option value="Huishouden">Huishouden</option>
@@ -164,6 +168,7 @@
   </template>
 
   <datalist id="winkel-suggesties"></datalist>
+  <datalist id="product-suggesties"></datalist>
 
   <script type="module" src="app.js"></script>
 </body>

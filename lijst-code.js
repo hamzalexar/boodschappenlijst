@@ -1,7 +1,7 @@
 // Gedeeld tussen app.js en statistieken.js: bepaalt welke lijst-code
 // (en dus welk Firestore-pad) een pagina moet gebruiken.
 const LOCALSTORAGE_KEY = "boodschappenlijst:lijstcode";
-const LIJST_CODE_PATTERN = /^[a-zA-Z0-9]{6,64}$/;
+const LIJST_CODE_PATTERN = /^[a-zA-Z0-9]{16,64}$/;
 
 function genereerLijstCode(lengte = 24) {
   const alfabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
