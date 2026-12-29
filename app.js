@@ -42,6 +42,11 @@ const itemTemplate = document.getElementById("item-template");
 const statsLink = document.getElementById("stats-link");
 const winkelsLink = document.getElementById("winkels-link");
 const winkelDatalist = document.getElementById("winkel-suggesties");
+const productDatalist = document.getElementById("product-suggesties");
+const vasteButton = document.getElementById("vaste-button");
+const deelButton = document.getElementById("deel-button");
+const voortgangBalk = document.getElementById("voortgang-balk");
+const toastUndo = document.getElementById("toast-undo");
 const prijsMelding = document.getElementById("prijs-melding");
 const prijsMeldingTekst = document.getElementById("prijs-melding-tekst");
 const prijsMeldingSluiten = document.getElementById("prijs-melding-sluiten");
@@ -51,6 +56,7 @@ const PRIJSVERSCHIL_DREMPEL = 0.3;
 
 let prijsMeldingTimeout = null;
 function toonPrijsMelding(tekst) {
+  toastUndo.hidden = true;
   prijsMeldingTekst.textContent = tekst;
   prijsMelding.hidden = false;
   clearTimeout(prijsMeldingTimeout);
@@ -150,7 +156,7 @@ const geschiedenisRef = collection(db, "lijsten", lijstCode, "geschiedenis");
 Promise.allSettled([
   getDoc(instellingenRef(db, lijstCode)),
   getDocs(winkelsRef(db, lijstCode)),
-  getDocs(query(geschiedenisRef, orderBy("gekocht", "desc"), limit(200))),
+  getDocs(query(geschiedenisRef, orderBy("gekocht", "desc"), limit(1000))),
 ]).then(([instellingenRes, eigenWinkelsRes, geschiedenisRes]) => {
   const verborgenBuiltIn =
     instellingenRes.status === "fulfilled" && instellingenRes.value.exists()
@@ -164,16 +170,97 @@ Promise.allSettled([
   const winkelSuggesties = new Set(combineerWinkels(verborgenBuiltIn, eigenWinkels));
 
   if (geschiedenisRes.status === "fulfilled") {
-    geschiedenisRes.value.forEach((d) => {
-      const winkel = d.data().winkel;
-      if (winkel) winkelSuggesties.add(winkel);
-    });
+    const aankopen = geschiedenisRes.value.docs.map((d) => d.data());
+    for (const aankoop of aankopen) {
+      if (aankoop.winkel) winkelSuggesties.add(aankoop.winkel);
+    }
+    vulProductSuggesties(aankopen);
   }
 
   for (const winkel of winkelSuggesties) {
     const option = document.createElement("option");
     option.value = winkel;
     winkelDatalist.appendChild(option);
+  }
+});
+
+// --- Product-suggesties en vaste boodschappen ---
+// Aggregeert de koopgeschiedenis per product: hoe vaak gekocht, laatste
+// categorie en laatst betaalde prijs/winkel. Voedt de suggesties bij het
+// typen en de knop "Vaste boodschappen" (producten die minstens 3 keer
+// gekocht zijn en nog niet op de lijst staan).
+let productGeschiedenis = new Map();
+
+function vulProductSuggesties(aankopen) {
+  productGeschiedenis = new Map();
+  for (const aankoop of aankopen) {
+    if (!aankoop.naam) continue;
+    const sleutel = aankoop.naam.trim().toLowerCase();
+    let product = productGeschiedenis.get(sleutel);
+    if (!product) {
+      product = { naam: aankoop.naam, categorie: aankoop.categorie || "Overig", aantalKeer: 0, laatstePrijs: null, laatsteWinkel: null, laatsteGekocht: 0 };
+      productGeschiedenis.set(sleutel, product);
+    }
+    product.aantalKeer += 1;
+    if (aankoop.gekocht >= product.laatsteGekocht) {
+      product.laatsteGekocht = aankoop.gekocht;
+      product.naam = aankoop.naam;
+      product.categorie = aankoop.categorie || product.categorie;
+      if (typeof aankoop.prijs === "number") {
+        product.laatstePrijs = aankoop.prijs;
+        product.laatsteWinkel = aankoop.winkel || null;
+      }
+    }
+  }
+
+  const gesorteerd = Array.from(productGeschiedenis.values()).sort((a, b) => b.aantalKeer - a.aantalKeer);
+  for (const product of gesorteerd) {
+    const option = document.createElement("option");
+    option.value = product.naam;
+    const prijsTekst = product.laatstePrijs !== null
+      ? ` · laatst ${product.laatsteWinkel ? product.laatsteWinkel + " " : ""}${PRIJS_FORMAT.format(product.laatstePrijs)}`
+      : "";
+    option.label = `${product.aantalKeer}× gekocht${prijsTekst}`;
+    productDatalist.appendChild(option);
+  }
+}
+
+// Kiest de gebruiker een bekend product uit de suggesties, neem dan de
+// categorie uit de geschiedenis over (tenzij handmatig gewijzigd).
+naamInput.addEventListener("change", () => {
+  if (categorieWerdHandmatigGewijzigd) return;
+  const product = productGeschiedenis.get(naamInput.value.trim().toLowerCase());
+  if (product) categorieSelect.value = product.categorie;
+});
+
+vasteButton.addEventListener("click", async () => {
+  const opLijst = new Set(huidigeItems.map((i) => i.naam.trim().toLowerCase()));
+  const vaste = Array.from(productGeschiedenis.values())
+    .filter((p) => p.aantalKeer >= 3 && !opLijst.has(p.naam.trim().toLowerCase()))
+    .sort((a, b) => b.aantalKeer - a.aantalKeer);
+  if (vaste.length === 0) {
+    toonPrijsMelding("⭐ Geen vaste boodschappen om toe te voegen — alles staat al op de lijst, of er is nog te weinig geschiedenis.");
+    return;
+  }
+  vasteButton.disabled = true;
+  try {
+    const batch = writeBatch(db);
+    for (const product of vaste) {
+      batch.set(doc(itemsRef), {
+        naam: product.naam,
+        hoeveelheid: null,
+        categorie: product.categorie,
+        afgevinkt: false,
+        aantal: 1,
+        aangemaakt: Date.now(),
+      });
+    }
+    await batch.commit();
+    toonPrijsMelding(`⭐ ${vaste.length} vaste boodschappen toegevoegd aan de lijst.`);
+  } catch (err) {
+    console.error("Kon vaste boodschappen niet toevoegen:", err);
+  } finally {
+    vasteButton.disabled = false;
   }
 });
 
@@ -410,6 +497,8 @@ function updateTeller(items) {
   const aantalItems = items.length;
   const afgevinkt = items.filter((item) => item.afgevinkt).length;
   counterEl.textContent = `${afgevinkt} van ${aantalItems} items afgevinkt`;
+  voortgangBalk.style.width = aantalItems === 0 ? "0" : `${Math.round((afgevinkt / aantalItems) * 100)}%`;
+  clearCheckedButton.hidden = afgevinkt === 0;
 
   const totaalPrijs = items.reduce((som, item) => {
     if (!item.afgevinkt || typeof item.prijs !== "number") return som;
@@ -457,10 +546,46 @@ async function verwijderItem(item) {
       await setDoc(doc(geschiedenisRef, item.id), bouwGeschiedenisRecord(item));
     }
     await deleteDoc(doc(itemsRef, item.id));
+    toonUndo(item);
   } catch (err) {
     console.error("Kon item niet verwijderen:", err);
   }
 }
+
+// Toont een melding met "Ongedaan maken" na het verwijderen van één item.
+// Ongedaan maken zet het item terug (zelfde ID) en verwijdert het
+// geschiedenis-record dat bij het verwijderen was aangemaakt.
+function toonUndo(item) {
+  toonPrijsMelding(`🗑️ ${item.naam} verwijderd.`);
+  toastUndo.hidden = false;
+  toastUndo.onclick = async () => {
+    toastUndo.hidden = true;
+    prijsMelding.hidden = true;
+    try {
+      const { id, ...data } = item;
+      await setDoc(doc(itemsRef, id), data);
+      if (item.afgevinkt) await deleteDoc(doc(geschiedenisRef, id));
+    } catch (err) {
+      console.error("Kon verwijderen niet ongedaan maken:", err);
+    }
+  };
+}
+
+// Deel de lijst-link via het deelmenu van de telefoon; valt terug op
+// kopiëren naar het klembord als delen niet beschikbaar is.
+deelButton.addEventListener("click", async () => {
+  const url = window.location.href;
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: "Boodschappenlijst", text: "Onze gedeelde boodschappenlijst:", url });
+    } else {
+      await navigator.clipboard.writeText(url);
+      toonPrijsMelding("🔗 Link gekopieerd — plak hem in een bericht aan je gezinsleden.");
+    }
+  } catch {
+    // Gebruiker annuleerde het deelmenu; niets doen.
+  }
+});
 
 addForm.addEventListener("submit", async (event) => {
   event.preventDefault();

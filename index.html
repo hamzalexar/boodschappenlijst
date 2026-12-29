@@ -27,19 +27,36 @@
       <div class="counter" id="counter" aria-live="polite">
         0 van 0 items afgevinkt
       </div>
+      <div class="voortgang" aria-hidden="true"><div class="voortgang__balk" id="voortgang-balk"></div></div>
       <div class="totaal" id="totaal" aria-live="polite" hidden></div>
 
       <div class="header-actions">
         <a id="stats-link" href="statistieken.html" class="btn btn--secondary">
           <span aria-hidden="true">📊</span> Statistieken
         </a>
-        <button id="clear-checked-button" type="button" class="btn btn--ghost">
+        <button id="deel-button" type="button" class="btn btn--secondary">
+          <span aria-hidden="true">🔗</span> Deel lijst
+        </button>
+        <button id="vaste-button" type="button" class="btn btn--secondary">
+          <span aria-hidden="true">⭐</span> Vaste boodschappen
+        </button>
+        <button id="clear-checked-button" type="button" class="btn btn--ghost" hidden>
           Wis afgevinkte items
         </button>
       </div>
     </header>
 
     <main>
+
+      <div id="empty-state" class="empty-state" hidden>
+        <p class="empty-state__emoji" aria-hidden="true">🧺</p>
+        <p>Je lijst is nog leeg.</p>
+        <p class="empty-state__hint">Voeg hieronder je eerste boodschap toe.</p>
+      </div>
+
+      <div id="list-container" class="list-container">
+        <!-- Categorie-groepen worden hier door app.js ingevoegd -->
+      </div>
       <form id="add-form" class="add-form" autocomplete="off">
         <div class="add-form__row">
           <div class="field field--grow">
@@ -49,6 +66,7 @@
               name="naam"
               type="text"
               placeholder="Bijv. Melk"
+              list="product-suggesties"
               required
               maxlength="80"
             />
@@ -70,9 +88,9 @@
             <select id="item-categorie" name="categorie" required>
               <option value="" disabled selected>Kies een categorie…</option>
               <option value="Groenten & fruit">Groenten &amp; fruit</option>
-              <option value="Zuivel">Zuivel</option>
-              <option value="Vlees & vis">Vlees &amp; vis</option>
               <option value="Brood">Brood</option>
+              <option value="Vlees & vis">Vlees &amp; vis</option>
+              <option value="Zuivel">Zuivel</option>
               <option value="Droge voeding">Droge voeding</option>
               <option value="Dranken">Dranken</option>
               <option value="Huishouden">Huishouden</option>
@@ -84,16 +102,6 @@
           </button>
         </div>
       </form>
-
-      <div id="empty-state" class="empty-state" hidden>
-        <p class="empty-state__emoji" aria-hidden="true">🧺</p>
-        <p>Je lijst is nog leeg.</p>
-        <p class="empty-state__hint">Voeg hierboven je eerste boodschap toe.</p>
-      </div>
-
-      <div id="list-container" class="list-container">
-        <!-- Categorie-groepen worden hier door app.js ingevoegd -->
-      </div>
     </main>
 
     <footer class="app-footer">
@@ -104,6 +112,7 @@
 
   <div id="prijs-melding" class="toast" role="status" aria-live="polite" hidden>
     <span id="prijs-melding-tekst" class="toast__tekst"></span>
+    <button type="button" id="toast-undo" class="toast__undo" hidden>Ongedaan maken</button>
     <button type="button" id="prijs-melding-sluiten" class="toast__sluiten" aria-label="Melding sluiten">
       <span aria-hidden="true">✕</span>
     </button>
@@ -164,6 +173,7 @@
   </template>
 
   <datalist id="winkel-suggesties"></datalist>
+  <datalist id="product-suggesties"></datalist>
 
   <script type="module" src="app.js"></script>
 </body>
