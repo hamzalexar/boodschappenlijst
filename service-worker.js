@@ -1,6 +1,6 @@
 // Verhoog dit versienummer bij elke wijziging aan de gecachete bestanden,
 // zodat gebruikers de nieuwe versie krijgen in plaats van een oude uit de cache.
-const CACHE_NAME = "boodschappenlijst-v12";
+const CACHE_NAME = "boodschappenlijst-v13";
 
 const APP_SHELL = [
   "./",
@@ -15,6 +15,7 @@ const APP_SHELL = [
   "./winkels.js",
   "./lijst-code.js",
   "./prijzen.js",
+  "./geschiedenis.js",
   "./categorieen.js",
   "./product-categorieen.js",
   "./winkels-belgie.js",

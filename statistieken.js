@@ -2,15 +2,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebas
 import {
   getFirestore,
   collection,
-  query,
-  orderBy,
-  limit,
-  onSnapshot,
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 import { bepaalLijstCode } from "./lijst-code.js";
 import { CATEGORIE_VOLGORDE } from "./categorieen.js";
 import { prijsverloopPerWinkel } from "./prijzen.js";
+import { laadVolledigeGeschiedenis } from "./geschiedenis.js";
 
 const statusIndicator = document.getElementById("status-indicator");
 const statusLabel = statusIndicator.querySelector(".status__label");
@@ -112,19 +109,16 @@ productMeer.addEventListener("click", () => {
   renderProducten();
 });
 
-const geschiedenisQuery = query(geschiedenisRef, orderBy("gekocht", "desc"), limit(1000));
-onSnapshot(
-  geschiedenisQuery,
-  (snapshot) => {
-    laatsteAankopen = snapshot.docs.map((d) => d.data());
+laadVolledigeGeschiedenis(geschiedenisRef)
+  .then((aankopen) => {
+    laatsteAankopen = aankopen;
     huidigeProducten = aggregeerPerProduct(laatsteAankopen);
     render();
-  },
-  (error) => {
+  })
+  .catch((error) => {
     console.error("Fout bij ontvangen van de statistieken:", error);
     statusLabel.textContent = "Verbindingsfout";
-  }
-);
+  });
 
 function aantalStuks(aankoop) {
   return typeof aankoop.aantal === "number" && aankoop.aantal > 0 ? aankoop.aantal : 1;

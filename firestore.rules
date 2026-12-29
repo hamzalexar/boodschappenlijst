@@ -2,30 +2,94 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Alleen toegang tot de items van een specifieke lijst-code.
+    // Alleen toegang tot de subcollecties van een specifieke lijst-code.
     // Er is geen inlog: de lange, willekeurige lijst-code in de URL
     // fungeert als het "wachtwoord" voor die lijst. Omdat er geen regel
-    // is voor /lijsten/{lijstCode} zelf (alleen voor de subcollectie
-    // /items eronder), kan niemand de collectie "lijsten" opsommen en
-    // zo alle bestaande lijst-codes ontdekken — je moet de exacte code
-    // al kennen om bij een lijst te kunnen.
+    // is voor /lijsten/{lijstCode} zelf, kan niemand de collectie
+    // "lijsten" opsommen en zo alle bestaande lijst-codes ontdekken.
+    // Codes korter dan 16 tekens worden geweigerd (de app genereert er 24).
+    //
+    // Schrijfacties worden gevalideerd: alleen bekende velden, met de
+    // juiste types en begrensde lengtes/waarden. Zo kan iemand met de
+    // link geen willekeurige data of enorme documenten schrijven.
+
+    function geldigeCode(lijstCode) {
+      return lijstCode.size() >= 16 && lijstCode.size() <= 64;
+    }
+
+    function geldigeCategorie(categorie) {
+      return categorie in [
+        "Groenten & fruit", "Brood", "Vlees & vis", "Zuivel",
+        "Droge voeding", "Dranken", "Huishouden", "Overig"
+      ];
+    }
+
+    function optioneleTekst(data, veld, maxLengte) {
+      return !(veld in data) || data[veld] == null
+        || (data[veld] is string && data[veld].size() <= maxLengte);
+    }
+
+    function optionelePrijs(data) {
+      return !("prijs" in data) || data.prijs == null
+        || (data.prijs is number && data.prijs >= 0 && data.prijs <= 10000);
+    }
+
+    function geldigItem(data) {
+      return data.keys().hasOnly([
+          "naam", "hoeveelheid", "categorie", "afgevinkt",
+          "aantal", "aangemaakt", "prijs", "winkel"
+        ])
+        && data.naam is string && data.naam.size() >= 1 && data.naam.size() <= 80
+        && geldigeCategorie(data.categorie)
+        && data.afgevinkt is bool
+        && data.aantal is int && data.aantal >= 1 && data.aantal <= 999
+        && data.aangemaakt is int
+        && optioneleTekst(data, "hoeveelheid", 20)
+        && optioneleTekst(data, "winkel", 80)
+        && optionelePrijs(data);
+    }
+
+    function geldigeGeschiedenis(data) {
+      return data.keys().hasOnly([
+          "naam", "categorie", "hoeveelheid", "aantal",
+          "prijs", "winkel", "gekocht"
+        ])
+        && data.naam is string && data.naam.size() >= 1 && data.naam.size() <= 80
+        && geldigeCategorie(data.categorie)
+        && data.aantal is int && data.aantal >= 1 && data.aantal <= 999
+        && data.gekocht is int
+        && optioneleTekst(data, "hoeveelheid", 20)
+        && optioneleTekst(data, "winkel", 80)
+        && optionelePrijs(data);
+    }
+
     match /lijsten/{lijstCode}/items/{itemId} {
-      allow read, write: if true;
+      allow read, delete: if geldigeCode(lijstCode);
+      allow create, update: if geldigeCode(lijstCode)
+        && geldigItem(request.resource.data);
     }
 
-    // Aankoopgeschiedenis voor de statistiekenpagina — zelfde lijst-code,
-    // dus dezelfde bescherming als hierboven.
     match /lijsten/{lijstCode}/geschiedenis/{geschiedenisId} {
-      allow read, write: if true;
+      allow read, delete: if geldigeCode(lijstCode);
+      allow create, update: if geldigeCode(lijstCode)
+        && geldigeGeschiedenis(request.resource.data);
     }
 
-    // Zelf toegevoegde winkels en de winkel-instellingen (welke standaard-
-    // winkels verborgen zijn) — zelfde lijst-code, zelfde bescherming.
     match /lijsten/{lijstCode}/winkels/{winkelId} {
-      allow read, write: if true;
+      allow read, delete: if geldigeCode(lijstCode);
+      allow create, update: if geldigeCode(lijstCode)
+        && request.resource.data.keys().hasOnly(["naam"])
+        && request.resource.data.naam is string
+        && request.resource.data.naam.size() >= 1
+        && request.resource.data.naam.size() <= 80;
     }
+
     match /lijsten/{lijstCode}/instellingen/{instellingId} {
-      allow read, write: if true;
+      allow read, delete: if geldigeCode(lijstCode);
+      allow create, update: if geldigeCode(lijstCode)
+        && request.resource.data.keys().hasOnly(["verborgenBuiltIn"])
+        && request.resource.data.verborgenBuiltIn is list
+        && request.resource.data.verborgenBuiltIn.size() <= 50;
     }
 
     // Alles daarbuiten is standaard dicht (impliciete deny).

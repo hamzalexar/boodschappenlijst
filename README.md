@@ -32,6 +32,13 @@ en de site is gratis te hosten via GitHub Pages.
 - De app werkt ook offline (bijv. slechte ontvangst in de winkel): items die
   je toevoegt of afvinkt worden bewaard en gesynchroniseerd zodra er weer
   verbinding is. De statusindicator rechtsboven toont Online/Offline.
+- Bij het typen van een productnaam verschijnen suggesties uit jullie
+  eigen koopgeschiedenis, met hoe vaak je het kocht en de laatst betaalde
+  prijs en winkel. Kies je een suggestie, dan wordt ook de categorie
+  overgenomen.
+- De knop **"⭐ Vaste boodschappen"** zet in één tik alle producten op de
+  lijst die jullie minstens 3 keer kochten en die er nog niet op staan.
+- De categorieën staan in looproute-volgorde door een typische winkel.
 - Bovenaan de pagina staat de knop **"📊 Statistieken"**: die toont per
   product hoe vaak je het hebt afgevinkt en wanneer voor het laatst.
   Producten met dezelfde naam (ongeacht hoofdletters/spaties) worden
@@ -175,6 +182,7 @@ live.
 | `winkels.js`             | Logica voor het beheren van winkels                |
 | `lijst-code.js`          | Gedeeld: bepaalt de lijst-code uit URL/localStorage |
 | `prijzen.js`             | Gedeeld: prijsverloop van een product per winkel    |
+| `geschiedenis.js`        | Gedeeld: volledige geschiedenis laden (gepagineerd) |
 | `categorieen.js`         | Gedeeld: de vaste lijst met categorieën             |
 | `winkel-instellingen.js` | Gedeeld: combineert standaard- en eigen winkels     |
 | `firebase-config.js`     | Jouw Firebase-projectgegevens                      |
